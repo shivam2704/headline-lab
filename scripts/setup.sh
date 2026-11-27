@@ -19,9 +19,23 @@ if curl -s http://localhost:8100/version/ | grep -q '"has_users": true'; then
 fi
 
 PW=$(openssl rand -hex 12)
-TOKEN=$(curl -s -X POST $B/auth/users/ -H "$H" -d "{\"email\":\"admin@example.com\",\"password\":\"$PW\",\"re_password\":\"$PW\",\"first_name\":\"Admin\",\"last_name\":\"Local\",\"superuser\":true}" | jget '["key"]')
+# Liveness can pass before migrations finish, so retry the first write.
+TOKEN=""
+for _ in $(seq 1 40); do
+  TOKEN=$(curl -s -X POST $B/auth/users/ -H "$H" -d "{\"email\":\"admin@example.com\",\"password\":\"$PW\",\"re_password\":\"$PW\",\"first_name\":\"Admin\",\"last_name\":\"Local\",\"superuser\":true}" | python3 -c 'import sys,json
+try: print(json.load(sys.stdin).get("key",""))
+except Exception: print("")')
+  [ -n "$TOKEN" ] && break
+  sleep 5
+done
+[ -n "$TOKEN" ] || { echo "Could not create the admin user" >&2; exit 1; }
 A="Authorization: Token $TOKEN"
-post() { curl -sf -X POST "$B/$1" -H "$H" -H "$A" -d "$2"; }
+post() {
+  local out; out=$(curl -s -w '\n%{http_code}' -X POST "$B/$1" -H "$H" -H "$A" -d "$2")
+  local code=${out##*$'\n'}
+  if [ "${code:0:1}" != 2 ]; then echo "POST $1 failed ($code): ${out%$'\n'*} BODY=[$2]" >&2; exit 1; fi
+  printf '%s' "${out%$'\n'*}"
+}
 
 ORG=$(post organisations/ '{"name":"HeadlineLab"}' | jget '["id"]')
 PROJ=$(post projects/ "{\"name\":\"headline-lab\",\"organisation\":$ORG}" | jget '["id"]')
@@ -34,7 +48,9 @@ post environments/$ENVKEY/warehouse-connections/ '{"warehouse_type":"postgres","
 FID=$(post projects/$PROJ/features/ '{"name":"hero_headline","type":"MULTIVARIATE","initial_value":"control","default_enabled":true}' | jget '["id"]')
 OPT=()
 for v in benefit urgency; do
-  OPT+=("$(post projects/$PROJ/features/$FID/mv-options/ "{\"feature\":$FID,\"type\":\"unicode\",\"string_value\":\"$v\",\"default_percentage_allocation\":0,\"key\":\"$v\"}" | jget '["id"]')")
+  body="{\"feature\":$FID,\"type\":\"unicode\",\"string_value\":\"$v\",\"default_percentage_allocation\":0,\"key\":\"$v\"}"
+  id=$(post projects/$PROJ/features/$FID/mv-options/ "$body" | jget '["id"]')
+  OPT+=("$id")
 done
 
 MID=$(post environments/$ENVKEY/experiment-metrics/ '{"name":"Signup Click","aggregation":"occurrence","direction":"up","definition":{"version":1,"event":"signup_click"}}' | jget '["id"]')
