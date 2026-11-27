@@ -36,7 +36,7 @@ npm run dev            # app on http://localhost:5173
 - **App:** http://localhost:5173
 - **Flagsmith dashboard:** http://localhost:8100 (login `admin@example.com`, password in `flagsmith.env`)
 
-Then open the app and click **Simulate** (or run `node scripts/simulate.mjs 300` after `set -a; source .env; set +a`).
+Then open the app and click **Run Simulation** (or run `node scripts/simulate.mjs 300` after `set -a; source .env; set +a`).
 Wait a moment, then run `./scripts/results.sh` or open the experiment in the dashboard and press **Refresh results**
 (allowed once every 5 minutes).
 

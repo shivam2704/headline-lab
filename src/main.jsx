@@ -4,6 +4,7 @@ import flagsmith from '@flagsmith/flagsmith'
 import { FlagsmithProvider } from '@flagsmith/flagsmith/react'
 import App from './App.jsx'
 import { flagsmithOptions } from './config.js'
+import './styles.css'
 
 // Stable anonymous identity: exposures and conversions must share it.
 function visitorId() {
@@ -15,8 +16,10 @@ function visitorId() {
   return id
 }
 
+const currentVisitorId = visitorId()
+
 createRoot(document.getElementById('root')).render(
-  <FlagsmithProvider flagsmith={flagsmith} options={flagsmithOptions({ identity: visitorId() })}>
-    <App />
+  <FlagsmithProvider flagsmith={flagsmith} options={flagsmithOptions({ identity: currentVisitorId })}>
+    <App visitorId={currentVisitorId} />
   </FlagsmithProvider>,
 )
